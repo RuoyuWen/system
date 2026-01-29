@@ -1,0 +1,191 @@
+一、设计原则（先说清楚，防止以后返工）
+
+AI 永远不写 Lua
+
+AI 只调用 Python 函数
+
+Lua 只在 Python 内部以模板生成
+
+不引入 Lua 中不存在的 API
+
+生成的 Lua 风格 = 你给的示例
+
+二、文件结构（第一版建议就一个文件）
+encounter_lib.py
+
+三、核心类：EncounterBuilder
+
+这是 AI 唯一需要 import 的东西
+
+# encounter_lib.py
+
+class EncounterBuilder:
+    def __init__(self):
+        self.npc_tags = []
+        self.lua_lines = []
+        self.range_value = 200
+
+四、API 1–3：Encounter 基础
+1️⃣ 设置 NPC（强约束）
+    def set_npcs(self, tags):
+        assert 1 <= len(tags) <= 5
+        self.npc_tags = tags
+        if len(tags) <= 2:
+            self.range_value = 200
+        else:
+            self.range_value = 450
+
+2️⃣ 初始化对象（模板化）
+    def init_actors(self):
+        for tag in self.npc_tags:
+            self.lua_lines.append(
+                f'local npc{tag[-1]} = World.GetByID("{tag}")'
+            )
+        self.lua_lines.append('local player = World.GetByID("Player")')
+
+        self.lua_lines.append('if not player or not player:IsValid() then return end')
+        for tag in self.npc_tags:
+            self.lua_lines.append(
+                f'if not npc{tag[-1]} or not npc{tag[-1]}:IsValid() then return end'
+            )
+
+3️⃣ Regroup（按你示例的“base + 偏移”）
+    def regroup_from_player(self, forward=120):
+        self.lua_lines.append('local ppos = player:GetPos()')
+        self.lua_lines.append(
+            f'local base = {{X=ppos.X + {forward}, Y=ppos.Y, Z=ppos.Z}}'
+        )
+
+        offsets = [(0, 0), (80, 40), (80, -40)]
+        for i, tag in enumerate(self.npc_tags):
+            dx, dy = offsets[i]
+            self.lua_lines.append(
+                f'local loc{tag[-1]} = {{X=base.X + {dx}, Y=base.Y + {dy}, Z=base.Z}}'
+            )
+
+        for tag in self.npc_tags:
+            self.lua_lines.append(f'npc{tag[-1]}:StopLoop()')
+            self.lua_lines.append(f'npc{tag[-1]}:MoveTo(loc{tag[-1]})')
+
+        self.lua_lines.append('World.Wait(1.2)')
+
+五、API 4–7：演出与对话（核心）
+4️⃣ NPC 说话（自动 LookAt）
+    def npc_say(self, speaker, target, text, duration=3):
+        self.lua_lines.append(f'npc{speaker[-1]}:LookAt({target})')
+        self.lua_lines.append(
+            f'npc{speaker[-1]}:Say("{text}", {duration})'
+        )
+
+5️⃣ 群像反应（LookAt + Loop）
+    def npc_react(self, speaker, loop_anim):
+        for tag in self.npc_tags:
+            if tag != speaker:
+                self.lua_lines.append(f'npc{tag[-1]}:LookAt(npc{speaker[-1]})')
+                self.lua_lines.append(
+                    f'npc{tag[-1]}:StartLoop("{loop_anim}")'
+                )
+
+6️⃣ 开始循环动画
+    def start_loop(self, tag, anim):
+        self.lua_lines.append(f'npc{tag[-1]}:StartLoop("{anim}")')
+
+7️⃣ 停止所有循环动画
+    def stop_all_loops(self):
+        for tag in self.npc_tags:
+            self.lua_lines.append(f'npc{tag[-1]}:StopLoop()')
+
+六、API 8–10：UI 与分支
+8️⃣ 双选 UI
+    def ui_ask(self, var_name, msg, a, b):
+        self.lua_lines.append(
+            f'local {var_name} = UI.Ask("{msg}", "{a}", "{b}")'
+        )
+
+9️⃣ 多选 UI
+    def ui_ask_many(self, var_name, title, options):
+        opts = ", ".join([f'"{o}"' for o in options])
+        self.lua_lines.append(
+            f'local {var_name} = UI.AskMany("{title}", {{{opts}}})'
+        )
+
+🔟 Lua if 分支（字符串匹配）
+    def if_choice(self, var_name, value):
+        self.lua_lines.append(f'if {var_name} == "{value}" then')
+
+    def end_if(self):
+        self.lua_lines.append('end')
+
+七、API 11–13：战斗与奖励
+11️⃣ 生成宝箱
+    def spawn_chest(self, item_id, dx, dy):
+        self.lua_lines.append(
+            f'local chestLoc = {{X=base.X + {dx}, Y=base.Y + {dy}, Z=base.Z}}'
+        )
+        self.lua_lines.append(
+            f'World.Spawn("{item_id}", chestLoc)'
+        )
+
+12️⃣ 刷怪器
+    def spawn_spawner(self, spawner_id, dx, dy, var_name):
+        self.lua_lines.append(
+            f'local {var_name}Loc = {{X=base.X + {dx}, Y=base.Y + {dy}, Z=base.Z}}'
+        )
+        self.lua_lines.append(
+            f'local {var_name} = World.Spawn("{spawner_id}", {var_name}Loc)'
+        )
+
+13️⃣ 等待（安全封装）
+    def wait(self, sec):
+        assert sec <= 30
+        self.lua_lines.append(f'World.Wait({sec})')
+
+八、API 14：NPC 离场并销毁
+    def npc_exit_and_destroy(self, dx_start=200):
+        for i, tag in enumerate(self.npc_tags):
+            dx = dx_start + i * 20
+            self.lua_lines.append(
+                f'local away{tag[-1]} = {{X=base.X + {dx}, Y=base.Y, Z=base.Z}}'
+            )
+            self.lua_lines.append(f'npc{tag[-1]}:MoveTo(away{tag[-1]})')
+
+        self.lua_lines.append('World.Wait(1.4)')
+
+        for tag in self.npc_tags:
+            self.lua_lines.append(
+                f'if npc{tag[-1]}:IsValid() then npc{tag[-1]}:Destroy() end'
+            )
+
+九、最终导出：World.SpawnEncounter（唯一出口）
+    def build(self):
+        npc_map = ",\n        ".join(
+            [f'["{t}"] = "NPC_Base"' for t in self.npc_tags]
+        )
+
+        body = "\n    ".join(self.lua_lines)
+
+        return f'''
+World.SpawnEncounter(
+    {{X=0, Y=0, Z=0}},
+    {self.range_value},
+    {{
+        {npc_map}
+    }},
+    "EnterVolume",
+    [[
+    {body}
+    ]]
+)
+'''
+
+十、你现在已经具备的能力（很重要）
+
+用这 14 个 API，你已经可以：
+
+✅ 生成你给的那种 100+ 行 Lua
+
+✅ 保证 API 合法
+
+✅ 保证结构一致
+
+✅ 把 AI 限制成“策划助手”

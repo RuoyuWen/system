@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LUA脚本生成器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+
+        .content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            padding: 30px;
+        }
+
+        @media (max-width: 1024px) {
+            .content {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .panel {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .settings {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            padding: 15px;
+            border: 1px solid #e0e0e0;
+            border-radius: 10px;
+            background: #fafafa;
+        }
+
+        @media (max-width: 600px) {
+            .settings {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .field label {
+            display: block;
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 6px;
+            font-weight: 600;
+        }
+
+        .field input, .field select {
+            width: 100%;
+            padding: 10px 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+
+        .field input:focus, .field select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .panel h2 {
+            color: #333;
+            font-size: 1.5em;
+            margin-bottom: 10px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #667eea;
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 300px;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            font-family: 'Consolas', 'Monaco', monospace;
+            resize: vertical;
+            transition: border-color 0.3s;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .input-area textarea {
+            min-height: 200px;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            flex: 1;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .btn-secondary {
+            background: #f5f5f5;
+            color: #333;
+        }
+
+        .btn-secondary:hover {
+            background: #e0e0e0;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: #667eea;
+        }
+
+        .loading.active {
+            display: block;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error {
+            background: #fee;
+            color: #c33;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #c33;
+            margin-top: 10px;
+            display: none;
+        }
+
+        .error.active {
+            display: block;
+        }
+
+        .success {
+            background: #efe;
+            color: #3c3;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #3c3;
+            margin-top: 10px;
+            display: none;
+        }
+
+        .success.active {
+            display: block;
+        }
+
+        .code-block {
+            position: relative;
+        }
+
+        .code-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 15px;
+            background: #f5f5f5;
+            border-top-left-radius: 8px;
+            border-top-right-radius: 8px;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .code-header span {
+            font-weight: 600;
+            color: #666;
+        }
+
+        .copy-btn {
+            padding: 5px 15px;
+            font-size: 12px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .copy-btn:hover {
+            background: #5568d3;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+
+        .tab {
+            padding: 10px 20px;
+            cursor: pointer;
+            border: none;
+            background: none;
+            font-size: 16px;
+            color: #666;
+            border-bottom: 2px solid transparent;
+            transition: all 0.3s;
+        }
+
+        .tab.active {
+            color: #667eea;
+            border-bottom-color: #667eea;
+            font-weight: 600;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>LUA脚本生成器</h1>
+            <p>输入自然语言故事，自动生成符合规则的LUA脚本</p>
+        </div>
+
+        <div class="content">
+            <div class="panel input-area">
+                <h2>输入故事</h2>
+
+                <div class="settings">
+                    <div class="field">
+                        <label for="apiKeyInput">OpenAI API Key（仅本地使用，不会保存到服务器）</label>
+                        <input id="apiKeyInput" type="password" placeholder="sk-..." autocomplete="off" />
+                    </div>
+                    <div class="field">
+                        <label for="modelSelect">模型</label>
+                        <select id="modelSelect">
+                            <option value="gpt-5.1-codex-max">gpt-5.1-codex-max</option>
+                            <option value="gpt-5.1-codex">gpt-5.1-codex</option>
+                            <option value="custom">自定义…</option>
+                        </select>
+                    </div>
+                    <div class="field" id="customModelField" style="display:none; grid-column: 1 / -1;">
+                        <label for="customModelInput">自定义模型名</label>
+                        <input id="customModelInput" type="text" placeholder="例如：gpt-5.1-codex-max" autocomplete="off" />
+                    </div>
+                </div>
+
+                <textarea id="storyInput" placeholder="请输入你的故事梗概...&#10;&#10;例如：&#10;在一个古老的村庄里，玩家遇到了一个受伤的商人。商人请求玩家帮助他找回被强盗抢走的货物。玩家可以选择帮助商人，或者拒绝。如果选择帮助，会触发战斗，击败强盗后获得奖励。"></textarea>
+                
+                <div class="button-group">
+                    <button class="btn-primary" id="generateBtn" onclick="generateLua()">生成LUA脚本</button>
+                    <button class="btn-secondary" onclick="clearAll()">清空</button>
+                </div>
+
+                <div class="loading" id="loading">
+                    <div class="spinner"></div>
+                    <p>正在生成代码，请稍候...</p>
+                </div>
+
+                <div class="error" id="error"></div>
+                <div class="success" id="success"></div>
+            </div>
+
+            <div class="panel">
+                <h2>生成结果</h2>
+                
+                <div class="tabs">
+                    <button class="tab active" onclick="switchTab('lua')">LUA脚本</button>
+                    <button class="tab" onclick="switchTab('python')">Python代码</button>
+                </div>
+
+                <div id="luaTab" class="tab-content active">
+                    <div class="code-block">
+                        <div class="code-header">
+                            <span>生成的LUA脚本</span>
+                            <button class="copy-btn" onclick="copyCode('luaOutput')">复制</button>
+                        </div>
+                        <textarea id="luaOutput" readonly placeholder="生成的LUA脚本将显示在这里..."></textarea>
+                    </div>
+                </div>
+
+                <div id="pythonTab" class="tab-content">
+                    <div class="code-block">
+                        <div class="code-header">
+                            <span>生成的Python代码</span>
+                            <button class="copy-btn" onclick="copyCode('pythonOutput')">复制</button>
+                        </div>
+                        <textarea id="pythonOutput" readonly placeholder="生成的Python代码将显示在这里..."></textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 同源模式：推荐直接打开 http://localhost:5000/
+        const API_URL = '/api';
+
+        function getSettings() {
+            const apiKey = (document.getElementById('apiKeyInput').value || '').trim();
+            const modelSelect = document.getElementById('modelSelect').value;
+            const custom = (document.getElementById('customModelInput').value || '').trim();
+            const model = modelSelect === 'custom' ? custom : modelSelect;
+            return { apiKey, model, modelSelect, custom };
+        }
+
+        function persistSettings() {
+            const s = getSettings();
+            // 只把 model 存本地；key 默认不持久化（安全）
+            localStorage.setItem('lua_gen_modelSelect', s.modelSelect);
+            localStorage.setItem('lua_gen_customModel', s.custom);
+        }
+
+        function restoreSettings() {
+            const modelSelect = localStorage.getItem('lua_gen_modelSelect') || 'gpt-5.1-codex-max';
+            const custom = localStorage.getItem('lua_gen_customModel') || '';
+            document.getElementById('modelSelect').value = modelSelect;
+            document.getElementById('customModelInput').value = custom;
+            document.getElementById('customModelField').style.display = (modelSelect === 'custom') ? 'block' : 'none';
+        }
+
+        function switchTab(tabName) {
+            // 更新标签页状态
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.remove('active');
+            });
+
+            if (tabName === 'lua') {
+                document.querySelector('.tab:first-child').classList.add('active');
+                document.getElementById('luaTab').classList.add('active');
+            } else {
+                document.querySelector('.tab:last-child').classList.add('active');
+                document.getElementById('pythonTab').classList.add('active');
+            }
+        }
+
+        async function generateLua() {
+            const story = document.getElementById('storyInput').value.trim();
+            const { apiKey, model } = getSettings();
+            
+            if (!story) {
+                showError('请输入故事内容');
+                return;
+            }
+            if (!apiKey) {
+                showError('请先在上方填写 OpenAI API Key');
+                return;
+            }
+            if (!model) {
+                showError('请选择或填写模型名');
+                return;
+            }
+
+            // 显示加载状态
+            const loading = document.getElementById('loading');
+            const generateBtn = document.getElementById('generateBtn');
+            const errorDiv = document.getElementById('error');
+            const successDiv = document.getElementById('success');
+
+            loading.classList.add('active');
+            generateBtn.disabled = true;
+            errorDiv.classList.remove('active');
+            successDiv.classList.remove('active');
+
+            try {
+                const response = await fetch(`${API_URL}/generate`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ story: story, api_key: apiKey, model })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    document.getElementById('luaOutput').value = data.lua_script || '';
+                    document.getElementById('pythonOutput').value = data.python_code || '';
+                    successDiv.textContent = '生成成功！';
+                    successDiv.classList.add('active');
+                    
+                    // 自动切换到LUA标签页
+                    switchTab('lua');
+                } else {
+                    showError(data.error || '生成失败，请重试');
+                }
+            } catch (error) {
+                showError('网络错误：' + error.message);
+            } finally {
+                loading.classList.remove('active');
+                generateBtn.disabled = false;
+            }
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.textContent = message;
+            errorDiv.classList.add('active');
+            
+            const successDiv = document.getElementById('success');
+            successDiv.classList.remove('active');
+        }
+
+        function copyCode(elementId) {
+            const textarea = document.getElementById(elementId);
+            textarea.select();
+            document.execCommand('copy');
+            
+            // 显示复制成功提示
+            const btn = event.target;
+            const originalText = btn.textContent;
+            btn.textContent = '已复制！';
+            btn.style.background = '#3c3';
+            setTimeout(() => {
+                btn.textContent = originalText;
+                btn.style.background = '#667eea';
+            }, 2000);
+        }
+
+        function clearAll() {
+            if (confirm('确定要清空所有内容吗？')) {
+                document.getElementById('storyInput').value = '';
+                document.getElementById('luaOutput').value = '';
+                document.getElementById('pythonOutput').value = '';
+                document.getElementById('error').classList.remove('active');
+                document.getElementById('success').classList.remove('active');
+            }
+        }
+
+        // settings events
+        document.getElementById('modelSelect').addEventListener('change', function() {
+            const v = this.value;
+            document.getElementById('customModelField').style.display = (v === 'custom') ? 'block' : 'none';
+            persistSettings();
+        });
+        document.getElementById('customModelInput').addEventListener('input', persistSettings);
+
+        // init
+        restoreSettings();
+
+        // 支持Ctrl+Enter快捷键生成
+        document.getElementById('storyInput').addEventListener('keydown', function(e) {
+            if (e.ctrlKey && e.key === 'Enter') {
+                generateLua();
+            }
+        });
+    </script>
+</body>
+</html>
